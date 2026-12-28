@@ -12,10 +12,50 @@
     <script src="./src/script.js" defer></script>
 </head>
 
+<dialog id="settings-dialog" aria-labelledby="settings-title">
+
+    <div class="settings-header">
+        <h2 id="settings-title">分類項目の設定</h2>
+        <button id="settings-close" aria-label="閉じる">×</button>
+    </div>
+
+    <p class="settings-description">
+        小分類の追加・削除ができます。
+        色は自動的に設定されます。
+    </p>
+
+    <!-- 大分類の切り替えタブ -->
+    <div id="settings-tabs"></div>
+
+    <!-- 小分類の一覧 -->
+    <div id="settings-categories"></div>
+
+    <!-- 小分類の追加 -->
+    <div class="settings-add">
+        <input id="new-category-name" type="text" placeholder="新しい小分類名" maxlength="40">
+        <button id="settings-add-button">＋ 追加</button>
+    </div>
+
+    <p class="settings-description">
+        削除された分類の支出は「不明／未分類」として集計されます。
+    </p>
+
+    <div class="settings-footer">
+        <button id="settings-reset">初期設定に戻す</button>
+        <button id="settings-cancel">キャンセル</button>
+        <button id="settings-save">保存する</button>
+    </div>
+
+</dialog>
+
 <body>
     <div class="dashboard">
-
-        <h1>月別支出推移</h1>
+        <div class="dashboard-header">
+            <h1>月別支出推移</h1>
+            <button id="settings-button" class="settings-button">
+                設定
+            </button>
+        </div>
 
         <!-- CSVファイル選択 -->
         <input type="file" id="csv-file" accept=".csv">

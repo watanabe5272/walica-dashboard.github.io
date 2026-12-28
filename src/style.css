@@ -445,3 +445,201 @@ h1 {
 .filter-button:hover {
     opacity: 0.75;
 }
+
+
+/* ==============================
+   設定ボタン
+============================== */
+
+.dashboard-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.settings-button {
+    padding: 8px 16px;
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.settings-button:hover {
+    background: #f5f5f5;
+}
+
+
+/* ==============================
+   設定ダイアログ
+============================== */
+
+#settings-dialog {
+    width: 520px;
+    max-width: 92vw;
+    max-height: 85vh;
+    box-sizing: border-box;
+    padding: 24px;
+    border: none;
+    border-radius: 12px;
+    background: #fff;
+    color: #333;
+    box-shadow: 0 8px 40px #0002;
+    overflow-y: auto;
+}
+
+#settings-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.35);
+}
+
+.settings-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.settings-header h2 {
+    margin: 0;
+    font-size: 20px;
+}
+
+.settings-description {
+    font-size: 12px;
+    color: #888;
+    line-height: 1.6;
+}
+
+
+/* ==============================
+   大分類タブ
+============================== */
+
+#settings-tabs {
+    display: flex;
+    gap: 8px;
+    margin: 20px 0;
+}
+
+#settings-tabs button {
+    flex: 1;
+    padding: 10px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    background: #fff;
+    color: #666;
+    cursor: pointer;
+}
+
+#settings-tabs button.active {
+    background: var(--category-color);
+    border-color: var(--category-color);
+    color: #fff;
+}
+
+
+/* ==============================
+   小分類一覧
+============================== */
+
+#settings-categories {
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.settings-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 4px;
+    border-bottom: 1px solid #eee;
+    font-size: 14px;
+}
+
+.settings-item-name {
+    flex: 1;
+    overflow-wrap: anywhere;
+}
+
+.settings-color {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    border-radius: 3px;
+}
+
+.settings-delete {
+    padding: 5px 10px;
+    background: transparent;
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    color: #888;
+    cursor: pointer;
+}
+
+.settings-delete:hover {
+    background: #fff0f0;
+    border-color: #d88;
+    color: #b44;
+}
+
+
+/* ==============================
+   小分類追加欄
+============================== */
+
+.settings-add {
+    display: flex;
+    gap: 8px;
+    margin: 16px 0;
+}
+
+.settings-add input {
+    flex: 1;
+    min-width: 0;
+    padding: 10px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    font-size: 14px;
+}
+
+
+/* ==============================
+   操作ボタン
+============================== */
+
+.settings-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid #eee;
+}
+
+.settings-footer button,
+#settings-add-button,
+#settings-close {
+    padding: 8px 12px;
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+#settings-reset {
+    margin-right: auto;
+    color: #888;
+}
+
+#settings-save {
+    background: #5279ae;
+    border-color: #5279ae;
+    color: #fff;
+}
+
+#settings-save:hover {
+    background: #3b6295;
+}

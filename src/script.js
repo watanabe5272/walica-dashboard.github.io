@@ -1,41 +1,88 @@
-const CATEGORIES = {
-    "固定費": {
-        "家賃": "#5279ae",
-        "電気": "#81a0ca",
-        "水道": "#b0c5e2",
-        "ガス": "#3b6295",
-        "駐車場": "#668bbd",
-        "サブスク費": "#98b3d6",
-        "その他固定費": "#d1dff0"
-    },
+// 初期状態の小分類
+const DEFAULT_MINOR_CATEGORIES = {
+    "固定費": [
+        "家賃",
+        "電気",
+        "水道",
+        "ガス",
+        "駐車場",
+        "その他固定費"
+    ],
 
-    "変動費": {
-        "食費": "#4d9674",
-        "日用品": "#78b394",
-        "娯楽": "#a1cdb5",
-        "交通・自動車費": "#39785b",
-        "娯楽費": "#c7e3d3",
-        "交際費": "#5da583",
-        "衣服・美容費": "#8cbea3",
-        "医療・健康費": "#b5d8c4",
-        "趣味・学習費": "#6baf98",
-        "その他変動費": "#dceee4"
-    },
+    "変動費": [
+        "食費",
+        "日用品",
+        "娯楽",
+        "その他変動費"
+    ],
 
-    "特別費": {
-        "家具": "#d49a48",
-        "家電": "#e5b56e",
-        "顔合わせ": "#f0d4a8",
-        "防災": "#bf8234",
-        "冠婚葬祭費": "#dba55a",
-        "自動車維持費": "#ecc58a",
-        "その他特別費": "#f7e7cf"
-    },
+    "特別費": [
+        "家具",
+        "家電",
+        "顔合わせ",
+        "防災",
+        "その他特別費"
+    ]
+};
 
-    "不明": {
-        "不明": "#92969e",
-        "未分類": "#c8cbd0"
-    }
+// ユーザーが編集できる大分類
+const EDITABLE_CATEGORIES = [
+    "固定費",
+    "変動費",
+    "特別費"
+];
+
+// 不明分類は固定
+const UNKNOWN_CATEGORIES = {
+    "不明": "#92969e",
+    "未分類": "#c8cbd0"
+};
+
+const CATEGORY_PALETTES = {
+    "固定費": [
+        "#5279ae",
+        "#81a0ca",
+        "#3b6295",
+        "#b0c5e2",
+        "#668bbd",
+        "#d1dff0",
+        "#294c7a",
+        "#98b3d6",
+        "#c1d2e8",
+        "#e4edf7"
+    ],
+
+    "変動費": [
+        "#4d9674",
+        "#a1cdb5",
+        "#39785b",
+        "#78b394",
+        "#c7e3d3",
+        "#285c43",
+        "#5da583",
+        "#8cbea3",
+        "#b5d8c4",
+        "#dceee4"
+    ],
+
+    "特別費": [
+        "#d49a48",
+        "#f0d4a8",
+        "#bf8234",
+        "#e5b56e",
+        "#f7e7cf",
+        "#986122",
+        "#dba55a",
+        "#ecc58a",
+        "#f3ddba",
+        "#faf1e3"
+    ]
+};
+
+const CATEGORY_HUES = {
+    "固定費": 215,
+    "変動費": 150,
+    "特別費": 35
 };
 
 const MAJOR_COLORS = {
@@ -44,6 +91,180 @@ const MAJOR_COLORS = {
     "特別費": "#d49a48",
     "不明": "#92969e"
 };
+
+const STORAGE_KEY = "walica_categories_v1";
+
+const colorContext = document
+    .createElement("canvas")
+    .getContext("2d");
+
+function normalizeColor(color) {
+
+    colorContext.fillStyle = "#000000";
+    colorContext.fillStyle = color;
+
+    return colorContext.fillStyle;
+}
+function generateCategoryColor(major, categories) {
+
+    const palette = CATEGORY_PALETTES[major];
+
+    const usedColors = new Set(
+        Object.values(categories).map(normalizeColor)
+    );
+
+    // カラーパレットから未使用色を取得
+    const availableColor = palette.find(
+        color => !usedColors.has(normalizeColor(color))
+    );
+
+    if (availableColor) {
+        return availableColor;
+    }
+
+    // パレットを使い切った場合はHSLで生成
+    const hue = CATEGORY_HUES[major];
+
+    const saturations = [45, 60, 30, 75, 90];
+
+    const lightnesses = [
+        45, 65, 35, 75, 55,
+        25, 85, 40, 60, 50, 70, 30, 80
+    ];
+
+    const hueOffsets = [0, -8, 8, -15, 15];
+
+    for (const offset of hueOffsets) {
+
+        for (const saturation of saturations) {
+
+            for (const lightness of lightnesses) {
+
+                const color =
+                    `hsl(${hue + offset}, ` +
+                    `${saturation}%, ${lightness}%)`;
+
+                if (!usedColors.has(normalizeColor(color))) {
+                    return color;
+                }
+            }
+        }
+    }
+
+    throw new Error("使用可能な色がありません。");
+}
+
+function createDefaultCategories() {
+
+    const categories = {};
+
+    EDITABLE_CATEGORIES.forEach(major => {
+
+        categories[major] = {};
+
+        DEFAULT_MINOR_CATEGORIES[major].forEach(minor => {
+
+            categories[major][minor] =
+                generateCategoryColor(
+                    major,
+                    categories[major]
+                );
+        });
+    });
+
+    categories["不明"] = {
+        ...UNKNOWN_CATEGORIES
+    };
+
+    return categories;
+}
+
+function loadCategories() {
+
+    try {
+
+        const saved = localStorage.getItem(STORAGE_KEY);
+
+        if (!saved) {
+            return createDefaultCategories();
+        }
+
+        const parsed = JSON.parse(saved);
+
+        const categories = {};
+
+        EDITABLE_CATEGORIES.forEach(major => {
+
+            const minors = parsed?.[major];
+
+            if (
+                !minors ||
+                typeof minors !== "object" ||
+                Array.isArray(minors)
+            ) {
+                throw new Error("分類設定の形式が不正です。");
+            }
+
+            categories[major] = {};
+
+            Object.entries(minors).forEach(([minor, color]) => {
+
+                if (
+                    !isValidCategoryName(minor) ||
+                    typeof color !== "string" ||
+                    !CSS.supports("color", color)
+                ) {
+                    throw new Error("小分類の設定が不正です。");
+                }
+
+                categories[major][minor] = color;
+            });
+        });
+
+        // 不明分類は常に固定
+        categories["不明"] = {
+            ...UNKNOWN_CATEGORIES
+        };
+
+        return categories;
+
+    } catch (error) {
+
+        console.warn("分類設定の読み込みに失敗しました。", error);
+
+        return createDefaultCategories();
+    }
+}
+
+function saveCategories(categories) {
+
+    localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(categories)
+    );
+}
+
+function isValidCategoryName(name) {
+
+    return (
+        typeof name === "string" &&
+        name.trim().length > 0 &&
+        name.length <= 40 &&
+        !Object.hasOwn(Object.prototype, name) &&
+        name !== "prototype"
+    );
+}
+
+let CATEGORIES = loadCategories();
+
+// 読み込んだCSVの元データ
+let rawRows = null;
+
+// 設定画面で編集中の分類
+let editingCategories = null;
+
+// 設定画面で選択中の大分類
+let editingMajor = "固定費";
 
 const selectedCategories = new Set(
     Object.keys(CATEGORIES)
@@ -98,7 +319,10 @@ function preprocess(rows) {
         let minor = row["小分類"]?.trim();
 
         // 未登録の分類は不明として扱う
-        if (!CATEGORIES[major]?.[minor]) {
+        if (
+            !Object.hasOwn(CATEGORIES, major) ||
+            !Object.hasOwn(CATEGORIES[major], minor)
+        ) {
             major = "不明";
             minor = "未分類";
         }
@@ -151,15 +375,29 @@ function aggregateMonthly(data) {
 
 function setupCategoryFilter(monthly) {
 
-    const container = document.getElementById("category-filter");
+    const container =
+        document.getElementById("category-filter");
+
+    // 既存のボタンを削除
+    container.replaceChildren();
 
     Object.keys(CATEGORIES).forEach(major => {
 
         const button = document.createElement("button");
-        button.setAttribute("aria-pressed", "true");
 
         button.className = "filter-button";
         button.textContent = major;
+
+        // 現在の選択状態を維持
+        button.classList.toggle(
+            "inactive",
+            !selectedCategories.has(major)
+        );
+
+        button.setAttribute(
+            "aria-pressed",
+            selectedCategories.has(major)
+        );
 
         button.style.setProperty(
             "--category-color",
@@ -169,8 +407,11 @@ function setupCategoryFilter(monthly) {
         button.onclick = () => {
 
             if (selectedCategories.has(major)) {
+
                 selectedCategories.delete(major);
+
             } else {
+
                 selectedCategories.add(major);
             }
 
@@ -634,35 +875,328 @@ function renderExpenseList(records) {
     });
 }
 
+function renderSettingsTabs() {
+
+    const container =
+        document.getElementById("settings-tabs");
+
+    container.replaceChildren();
+
+    EDITABLE_CATEGORIES.forEach(major => {
+
+        const button = document.createElement("button");
+
+        button.textContent = major;
+
+        button.classList.toggle(
+            "active",
+            major === editingMajor
+        );
+
+        button.setAttribute(
+            "aria-pressed",
+            major === editingMajor
+        );
+
+        button.style.setProperty(
+            "--category-color",
+            MAJOR_COLORS[major]
+        );
+
+        button.onclick = () => {
+
+            editingMajor = major;
+
+            document.getElementById(
+                "new-category-name"
+            ).value = "";
+
+            renderSettingsTabs();
+
+            renderSettingsCategories();
+        };
+
+        container.appendChild(button);
+    });
+}
+
+function renderSettingsCategories() {
+
+    const container =
+        document.getElementById("settings-categories");
+
+    container.replaceChildren();
+
+    const minors = editingCategories[editingMajor];
+
+    if (Object.keys(minors).length === 0) {
+
+        const message = document.createElement("p");
+
+        message.className = "settings-description";
+        message.textContent = "小分類が登録されていません。";
+
+        container.appendChild(message);
+
+        return;
+    }
+
+    Object.entries(minors).forEach(([minor, color]) => {
+
+        const row = document.createElement("div");
+        row.className = "settings-item";
+
+        // 色見本
+        const swatch = document.createElement("span");
+
+        swatch.className = "settings-color";
+        swatch.style.backgroundColor = color;
+
+        // 小分類名
+        const name = document.createElement("span");
+
+        name.className = "settings-item-name";
+        name.textContent = minor;
+
+        // 削除ボタン
+        const button = document.createElement("button");
+
+        button.className = "settings-delete";
+        button.textContent = "削除";
+
+        button.onclick = () => {
+
+            delete editingCategories[editingMajor][minor];
+
+            renderSettingsCategories();
+        };
+
+        row.append(swatch, name, button);
+
+        container.appendChild(row);
+    });
+}
+
+function addMinorCategory() {
+
+    const input =
+        document.getElementById("new-category-name");
+
+    const name = input.value.trim();
+
+    // 分類名のチェック
+    if (!isValidCategoryName(name)) {
+
+        alert("有効な小分類名を入力してください。");
+
+        return;
+    }
+
+    const minors = editingCategories[editingMajor];
+
+    // 同一大分類内での重複チェック
+    if (Object.hasOwn(minors, name)) {
+
+        alert("すでに存在する小分類です。");
+
+        return;
+    }
+
+    try {
+
+        // 未使用色を自動的に割り当てる
+        const color = generateCategoryColor(
+            editingMajor,
+            minors
+        );
+
+        // 編集中の設定に追加
+        minors[name] = color;
+
+        input.value = "";
+
+        renderSettingsCategories();
+
+        input.focus();
+
+    } catch (error) {
+
+        alert(error.message);
+    }
+}
+
+function setupSettings() {
+
+    const dialog =
+        document.getElementById("settings-dialog");
+
+    const input =
+        document.getElementById("new-category-name");
+
+    // 設定ボタン
+    document.getElementById("settings-button").onclick = () => {
+
+        // 現在の設定をコピー
+        editingCategories = structuredClone(CATEGORIES);
+
+        editingMajor = "固定費";
+
+        input.value = "";
+
+        renderSettingsTabs();
+
+        renderSettingsCategories();
+
+        dialog.showModal();
+    };
+
+    // 閉じるボタン
+    document.getElementById("settings-close").onclick = () => {
+
+        dialog.close();
+    };
+
+    // キャンセルボタン
+    document.getElementById("settings-cancel").onclick = () => {
+
+        dialog.close();
+    };
+
+    // 小分類追加ボタン
+    document.getElementById("settings-add-button").onclick =
+        addMinorCategory;
+
+    // Enterキーでも追加可能
+    input.addEventListener("keydown", event => {
+
+        if (event.key === "Enter" && !event.isComposing) {
+
+            event.preventDefault();
+
+            addMinorCategory();
+        }
+    });
+
+    // 初期設定に戻す
+    document.getElementById("settings-reset").onclick = () => {
+
+        editingCategories = createDefaultCategories();
+
+        input.value = "";
+
+        renderSettingsCategories();
+    };
+
+    // 保存ボタン
+    document.getElementById("settings-save").onclick = () => {
+
+        try {
+
+            saveCategories(editingCategories);
+
+        } catch (error) {
+
+            console.error(error);
+
+            alert("分類設定の保存に失敗しました。");
+
+            return;
+        }
+
+        // 保存成功後に実際の設定を更新
+        CATEGORIES = structuredClone(editingCategories);
+
+        dialog.close();
+
+        // CSV読み込み済みの場合は再集計
+        try {
+
+            refreshDashboard();
+
+        } catch (error) {
+
+            console.error(error);
+
+            document.getElementById("error").textContent =
+                "設定は保存されましたが、再集計に失敗しました。";
+        }
+    };
+}
+
+function refreshDashboard() {
+
+    // CSVが未読み込みの場合は何もしない
+    if (rawRows === null) return;
+
+    const data = preprocess(rawRows);
+
+    const monthly = aggregateMonthly(data);
+
+    const select =
+        document.getElementById("month-select");
+
+    // 現在選択中の年月を保持
+    const previousMonth = select.value;
+
+    // 大分類フィルター
+    setupCategoryFilter(monthly);
+
+    // 棒グラフ
+    renderChart(monthly);
+
+    // 凡例
+    renderLegend(data);
+
+    // 月選択・ドーナツグラフ・支出明細
+    setupMonthSelector(data, monthly);
+
+    // 設定変更前に選択していた年月を復元
+    if (Object.hasOwn(monthly, previousMonth)) {
+
+        select.value = previousMonth;
+
+        select.dispatchEvent(new Event("change"));
+    }
+}
+
 async function main(file) {
 
-    const errorElement = document.getElementById("error");
+    const errorElement =
+        document.getElementById("error");
 
     errorElement.textContent = "";
 
     try {
 
-        const rows = await loadCSV(file);
+        // 分類前のCSVデータを保持
+        rawRows = await loadCSV(file);
 
-        const data = preprocess(rows);
-
-        const monthly = aggregateMonthly(data);
-
-        setupCategoryFilter(monthly);
-
-        renderChart(monthly);
-
-        renderLegend(data);
-
-        setupMonthSelector(data, monthly);
+        // 集計・描画
+        refreshDashboard();
 
     } catch (error) {
 
         console.error(error);
 
+        rawRows = null;
+
         document.getElementById("chart").replaceChildren();
+
         document.getElementById("legend").replaceChildren();
+
         document.getElementById("period").textContent = "";
+
+        document.getElementById("month-select").replaceChildren();
+
+        document.getElementById("donut-legend").replaceChildren();
+
+        document.getElementById("expense-list").replaceChildren();
+
+        document.getElementById("donut-chart").style.background =
+            "#eee";
+
+        document.getElementById("donut-total").textContent =
+            formatYen(0);
 
         errorElement.textContent = error.message;
     }
@@ -677,3 +1211,6 @@ document.getElementById("csv-file")
 
         await main(file);
     });
+
+// 設定画面の初期化
+setupSettings();
