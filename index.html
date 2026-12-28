@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>支出ダッシュボード</title>
+
+    <link rel="stylesheet" href="./src/style.css">
+
+    <script src="./lib/papaparse.min.js"></script>
+    <script src="./src/script.js" defer></script>
+</head>
+
+<body>
+    <div class="dashboard">
+
+        <h1>月別支出推移</h1>
+
+        <!-- CSVファイル選択 -->
+        <input type="file" id="csv-file" accept=".csv">
+
+        <p id="period" class="subtitle"></p>
+
+        <div id="category-filter" class="category-filter"></div>
+        <div id="chart" class="chart"></div>
+        <div id="legend" class="legend"></div>
+
+        <!-- 月別支出詳細 -->
+        <section class="monthly-detail">
+
+            <div class="detail-header">
+                <h2>月別支出詳細</h2>
+                <select id="month-select"></select>
+            </div>
+
+            <!-- ドーナツグラフ -->
+            <div class="donut-container">
+
+                <div id="donut-chart" class="donut-chart">
+                    <div class="donut-center">
+                        <span>合計支出</span>
+                        <strong id="donut-total">¥0</strong>
+                    </div>
+                </div>
+
+                <div id="donut-legend" class="donut-legend"></div>
+
+            </div>
+
+            <!-- 支出明細 -->
+            <h2>支出明細</h2>
+
+            <div id="expense-list"></div>
+
+        </section>
+
+        <p id="error"></p>
+
+    </div>
+</body>
+
+</html>
