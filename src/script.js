@@ -34,62 +34,78 @@ const EDITABLE_CATEGORIES = [
 
 // 不明分類は固定
 const UNKNOWN_CATEGORIES = {
-    "不明": "#92969e",
-    "未分類": "#c8cbd0"
+    "不明": "#948580",
+    "未分類": "#cbbfb9"
 };
 
 const CATEGORY_PALETTES = {
     "固定費": [
-        "#5279ae",
-        "#81a0ca",
-        "#3b6295",
-        "#b0c5e2",
-        "#668bbd",
-        "#d1dff0",
-        "#294c7a",
-        "#98b3d6",
-        "#c1d2e8",
-        "#e4edf7"
+        "#ee7B67",
+        "#f6ae98",
+        "#c75445",
+        "#f9cbb9",
+        "#dd6856",
+        "#f7dfd5",
+        "#a63f30",
+        "#f4957f",
+        "#eab7ad",
+        "#fcece6"
     ],
 
     "変動費": [
-        "#4d9674",
-        "#a1cdb5",
-        "#39785b",
-        "#78b394",
-        "#c7e3d3",
-        "#285c43",
-        "#5da583",
-        "#8cbea3",
-        "#b5d8c4",
-        "#dceee4"
+        "#478981",
+        "#9acac0",
+        "#32665f",
+        "#6aaba2",
+        "#c5dfd7",
+        "#254f4b",
+        "#589a91",
+        "#82bbb0",
+        "#b0d5cc",
+        "#e1efea"
     ],
 
     "特別費": [
-        "#d49a48",
-        "#f0d4a8",
-        "#bf8234",
-        "#e5b56e",
-        "#f7e7cf",
-        "#986122",
-        "#dba55a",
-        "#ecc58a",
-        "#f3ddba",
-        "#faf1e3"
+        "#d79a41",
+        "#f1cd8a",
+        "#b67526",
+        "#e7b15d",
+        "#f6e1b6",
+        "#935a18",
+        "#dfa650",
+        "#edbf71",
+        "#f3d89f",
+        "#fbf0d6"
+    ]
+};
+
+// 保存済みの自動配色を同じ位置の新しい色に対応させる
+const LEGACY_PALETTES = {
+    "固定費": [
+        "#5279ae", "#81a0ca", "#3b6295", "#b0c5e2", "#668bbd",
+        "#d1dff0", "#294c7a", "#98b3d6", "#c1d2e8", "#e4edf7"
+    ],
+    "変動費": [
+        "#4d9674", "#a1cdb5", "#39785b", "#78b394", "#c7e3d3",
+        "#285c43", "#5da583", "#8cbea3", "#b5d8c4", "#dceee4"
+    ],
+    "特別費": [
+        "#d49a48", "#f0d4a8", "#bf8234", "#e5b56e", "#f7e7cf",
+        "#986122", "#dba55a", "#ecc58a", "#f3ddba", "#faf1e3"
     ]
 };
 
 const CATEGORY_HUES = {
-    "固定費": 215,
-    "変動費": 150,
+    "固定費": 9,
+    "変動費": 173,
     "特別費": 35
 };
 
 const MAJOR_COLORS = {
-    "固定費": "#5279ae",
-    "変動費": "#4d9674",
-    "特別費": "#d49a48",
-    "不明": "#92969e"
+    "固定費": "#a63f30",
+    "変動費": "#28655f",
+    "特別費": "#885313",
+    "不明": "#695b56"
 };
 
 const STORAGE_KEY = "walica_categories_v1";
@@ -217,7 +233,10 @@ function loadCategories() {
                     throw new Error("小分類の設定が不正です。");
                 }
 
-                categories[major][minor] = color;
+                const index = LEGACY_PALETTES[major].indexOf(color);
+                categories[major][minor] = index === -1
+                    ? color
+                    : CATEGORY_PALETTES[major][index];
             });
         });
 
@@ -251,7 +270,8 @@ function isValidCategoryName(name) {
         name.trim().length > 0 &&
         name.length <= 40 &&
         !Object.hasOwn(Object.prototype, name) &&
-        name !== "prototype"
+        name !== "prototype" &&
+        !/^\d+$/.test(name)
     );
 }
 
@@ -259,6 +279,21 @@ let CATEGORIES = loadCategories();
 
 // 読み込んだCSVの元データ
 let rawRows = null;
+
+// 編集中のCSVデータ
+let editedRows = null;
+
+// CSVの列名と並び順
+let csvFields = [];
+
+// 読み込んだCSVのファイル名
+let originalFileName = "";
+
+// 未エクスポートの変更があるか
+let isDirty = false;
+
+// CSV読み込み中か
+let isLoading = false;
 
 // 設定画面で編集中の分類
 let editingCategories = null;
@@ -288,12 +323,37 @@ async function loadCSV(file) {
         throw new Error("CSVの形式に問題があります。");
     }
 
-    return result.data;
+    const fields = [...(result.meta.fields || [])];
+
+    // 必須項目の確認
+    const requiredFields = [
+        "登録日",
+        "品目名",
+        "通貨",
+        "金額",
+        "払った人",
+        "借りている人"
+    ];
+
+    if (
+        requiredFields.some(
+            field => !fields.includes(field)
+        )
+    ) {
+        throw new Error(
+            "CSVに必要な列が含まれていません。"
+        );
+    }
+
+    return {
+        rows: result.data,
+        fields: fields
+    };
 }
 
 function preprocess(rows) {
 
-    return rows.map(row => {
+    return rows.map((row, rowIndex) => {
 
         // 年月を抽出
         const [year, month] = row["登録日"].trim().split("/");
@@ -328,6 +388,7 @@ function preprocess(rows) {
         }
 
         return {
+            rowIndex: rowIndex,
             month: yearMonth,
             date: row["登録日"].trim(),
             name: row["品目名"],
@@ -451,7 +512,12 @@ function renderChart(monthly) {
     const months = Object.keys(monthly).sort();
 
     if (months.length === 0) {
-        chart.textContent = "表示するデータがありません。";
+        chart.textContent =
+            "表示するデータがありません。";
+
+        document.getElementById("period")
+            .textContent = "";
+
         return;
     }
 
@@ -622,6 +688,184 @@ function renderLegend(data) {
     });
 }
 
+function updateEditStatus() {
+
+    const exportButton =
+        document.getElementById("export-button");
+
+    const status =
+        document.getElementById("edit-status");
+
+    // CSV読み込み済みの場合のみ出力可能
+    exportButton.disabled =
+        editedRows === null || isLoading;
+
+    // 未エクスポートの場合のみ表示
+    status.hidden = !isDirty;
+}
+
+function setDirty(value) {
+
+    isDirty = value;
+
+    updateEditStatus();
+}
+
+function updateRecordCategory(
+    rowIndex,
+    major,
+    minor
+) {
+
+    if (
+        isLoading ||
+        editedRows === null ||
+        !editedRows[rowIndex]
+    ) {
+        return;
+    }
+
+    // 分類の存在チェック
+    if (
+        !Object.hasOwn(CATEGORIES, major) ||
+        !Object.hasOwn(CATEGORIES[major], minor)
+    ) {
+        return;
+    }
+
+    const row = editedRows[rowIndex];
+
+    // 変更がない場合は何もしない
+    if (
+        row["大分類"] === major &&
+        row["小分類"] === minor
+    ) {
+        return;
+    }
+
+    // 編集中のデータのみ変更
+    row["大分類"] = major;
+    row["小分類"] = minor;
+
+    // 未エクスポート状態にする
+    setDirty(true);
+
+    // 集計・グラフ・支出明細の再描画
+    refreshDashboard();
+}
+
+function createCategoryEditor(record) {
+
+    const container =
+        document.createElement("div");
+
+    container.className =
+        "expense-category-editor";
+
+    // -------------------------
+    // 大分類のドロップダウン
+    // -------------------------
+
+    const majorSelect =
+        document.createElement("select");
+
+    majorSelect.className =
+        "expense-category-select expense-major-select";
+
+    majorSelect.setAttribute(
+        "aria-label",
+        `${record.name}の大分類`
+    );
+
+    Object.keys(CATEGORIES).forEach(major => {
+
+        const option =
+            document.createElement("option");
+
+        option.value = major;
+        option.textContent = major;
+
+        // 小分類が存在しない大分類は選択不可
+        option.disabled =
+            Object.keys(CATEGORIES[major]).length === 0;
+
+        majorSelect.appendChild(option);
+    });
+
+    majorSelect.value = record.major;
+
+    // -------------------------
+    // 小分類のドロップダウン
+    // -------------------------
+
+    const minorSelect =
+        document.createElement("select");
+
+    minorSelect.className =
+        "expense-category-select expense-minor-select";
+
+    minorSelect.setAttribute(
+        "aria-label",
+        `${record.name}の小分類`
+    );
+
+    Object.keys(
+        CATEGORIES[record.major]
+    ).forEach(minor => {
+
+        const option =
+            document.createElement("option");
+
+        option.value = minor;
+        option.textContent = minor;
+
+        minorSelect.appendChild(option);
+    });
+
+    minorSelect.value = record.minor;
+
+    // -------------------------
+    // 大分類変更時
+    // -------------------------
+
+    majorSelect.addEventListener("change", () => {
+
+        const major = majorSelect.value;
+
+        // 先頭の小分類を取得
+        const minor =
+            Object.keys(CATEGORIES[major])[0];
+
+        if (minor === undefined) return;
+
+        updateRecordCategory(
+            record.rowIndex,
+            major,
+            minor
+        );
+    });
+
+    // -------------------------
+    // 小分類変更時
+    // -------------------------
+
+    minorSelect.addEventListener("change", () => {
+
+        updateRecordCategory(
+            record.rowIndex,
+            record.major,
+            minorSelect.value
+        );
+    });
+
+    container.append(
+        majorSelect,
+        minorSelect
+    );
+
+    return container;
+}
+
 function setupMonthSelector(data, monthly) {
 
     const select = document.getElementById("month-select");
@@ -660,6 +904,22 @@ function setupMonthSelector(data, monthly) {
             data,
             monthly
         );
+
+    } else {
+
+        select.onchange = null;
+
+        document.getElementById("donut-legend")
+            .replaceChildren();
+
+        document.getElementById("expense-list")
+            .replaceChildren();
+
+        document.getElementById("donut-chart")
+            .style.background = "";
+
+        document.getElementById("donut-total")
+            .textContent = formatYen(0);
     }
 }
 
@@ -689,7 +949,7 @@ function renderDonutChart(monthlyData) {
     totalElement.textContent = formatYen(total);
 
     if (total === 0) {
-        donut.style.background = "#eee";
+        donut.style.background = "";
         return;
     }
 
@@ -846,24 +1106,38 @@ function renderExpenseList(records) {
             );
 
             // 個別の支出記録
+            // 個別の支出記録
             minorRecords.forEach(record => {
 
                 const row = document.createElement("div");
                 row.className = "expense-row";
 
+                // 日付
                 const date = document.createElement("span");
                 date.className = "expense-date";
                 date.textContent =
                     record.date.split("/").slice(1).join("/");
 
+                // 品目名
                 const name = document.createElement("span");
+                name.className = "expense-name";
                 name.textContent = record.name;
 
+                // 分類変更用ドロップダウン
+                const categoryEditor =
+                    createCategoryEditor(record);
+
+                // 金額
                 const amount = document.createElement("span");
                 amount.className = "expense-amount";
                 amount.textContent = formatYen(record.amount);
 
-                row.append(date, name, amount);
+                row.append(
+                    date,
+                    name,
+                    categoryEditor,
+                    amount
+                );
 
                 subgroup.appendChild(row);
             });
@@ -920,6 +1194,105 @@ function renderSettingsTabs() {
     });
 }
 
+function exportCSV() {
+
+    if (editedRows === null || isLoading) return;
+
+    try {
+
+        // CSV形式の文字列を生成
+        const csv = Papa.unparse(
+            editedRows,
+            {
+                columns: csvFields,
+                header: true,
+                newline: "\r\n"
+            }
+        );
+
+        // Excelでの文字化け防止用BOM
+        const bom = "\uFEFF";
+
+        // CSVファイルを生成
+        const blob = new Blob(
+            [bom, csv],
+            {
+                type: "text/csv;charset=utf-8;"
+            }
+        );
+
+        // ダウンロード用URLを生成
+        const url = URL.createObjectURL(blob);
+
+        // 元のファイル名から拡張子を除去
+        const baseName =
+            originalFileName.replace(/\.csv$/i, "");
+
+        // ダウンロード用リンク
+        const link = document.createElement("a");
+
+        link.href = url;
+
+        link.download =
+            `${baseName}_edited.csv`;
+
+        document.body.appendChild(link);
+
+        link.click();
+
+        link.remove();
+
+        // URLを解放
+        setTimeout(() => {
+            URL.revokeObjectURL(url);
+        }, 1000);
+
+        // エクスポート開始後に変更状態を解除
+        setDirty(false);
+
+    } catch (error) {
+
+        console.error(error);
+
+        alert("CSVのエクスポートに失敗しました。");
+    }
+}
+
+function moveMinorCategory(minor, direction) {
+
+    const minors = editingCategories[editingMajor];
+
+    // オブジェクトを配列に変換
+    const entries = Object.entries(minors);
+
+    // 対象の小分類の位置を取得
+    const index = entries.findIndex(
+        ([name]) => name === minor
+    );
+
+    const targetIndex = index + direction;
+
+    // 移動可能かチェック
+    if (
+        index === -1 ||
+        targetIndex < 0 ||
+        targetIndex >= entries.length
+    ) {
+        return;
+    }
+
+    // 順序を入れ替える
+    [entries[index], entries[targetIndex]] =
+        [entries[targetIndex], entries[index]];
+
+    // オブジェクトに戻す
+    editingCategories[editingMajor] =
+        Object.fromEntries(entries);
+
+    // 設定画面を再描画
+    renderSettingsCategories();
+}
+
 function renderSettingsCategories() {
 
     const container =
@@ -929,7 +1302,9 @@ function renderSettingsCategories() {
 
     const minors = editingCategories[editingMajor];
 
-    if (Object.keys(minors).length === 0) {
+    const entries = Object.entries(minors);
+
+    if (entries.length === 0) {
 
         const message = document.createElement("p");
 
@@ -941,7 +1316,7 @@ function renderSettingsCategories() {
         return;
     }
 
-    Object.entries(minors).forEach(([minor, color]) => {
+    entries.forEach(([minor, color], index) => {
 
         const row = document.createElement("div");
         row.className = "settings-item";
@@ -958,6 +1333,43 @@ function renderSettingsCategories() {
         name.className = "settings-item-name";
         name.textContent = minor;
 
+        // 並び替えボタンのコンテナ
+        const reorder = document.createElement("div");
+
+        reorder.className = "settings-reorder";
+
+        // 上へ移動
+        const upButton = document.createElement("button");
+
+        upButton.className = "settings-move";
+        upButton.textContent = "↑";
+        upButton.title = "上へ移動";
+        upButton.setAttribute("aria-label", `${minor}を上へ移動`);
+
+        upButton.disabled = index === 0;
+
+        upButton.onclick = () => {
+
+            moveMinorCategory(minor, -1);
+        };
+
+        // 下へ移動
+        const downButton = document.createElement("button");
+
+        downButton.className = "settings-move";
+        downButton.textContent = "↓";
+        downButton.title = "下へ移動";
+        downButton.setAttribute("aria-label", `${minor}を下へ移動`);
+
+        downButton.disabled = index === entries.length - 1;
+
+        downButton.onclick = () => {
+
+            moveMinorCategory(minor, 1);
+        };
+
+        reorder.append(upButton, downButton);
+
         // 削除ボタン
         const button = document.createElement("button");
 
@@ -971,7 +1383,8 @@ function renderSettingsCategories() {
             renderSettingsCategories();
         };
 
-        row.append(swatch, name, button);
+        // 各要素を追加
+        row.append(swatch, name, reorder, button);
 
         container.appendChild(row);
     });
@@ -1126,9 +1539,9 @@ function setupSettings() {
 function refreshDashboard() {
 
     // CSVが未読み込みの場合は何もしない
-    if (rawRows === null) return;
+    if (editedRows === null) return;
 
-    const data = preprocess(rawRows);
+    const data = preprocess(editedRows);
 
     const monthly = aggregateMonthly(data);
 
@@ -1161,15 +1574,77 @@ function refreshDashboard() {
 
 async function main(file) {
 
+    if (isLoading) return;
+
     const errorElement =
         document.getElementById("error");
 
+    const fileInput =
+        document.getElementById("csv-file");
+
+    const expenseList =
+        document.getElementById("expense-list");
+
     errorElement.textContent = "";
+
+    // 読み込み中は操作を制限
+    isLoading = true;
+    fileInput.disabled = true;
+    expenseList.inert = true;
+
+    updateEditStatus();
+
+    // 読み込み失敗時に元の状態へ戻すため保持
+    const previousState = {
+        rawRows,
+        editedRows,
+        csvFields,
+        originalFileName,
+        isDirty
+    };
 
     try {
 
-        // 分類前のCSVデータを保持
-        rawRows = await loadCSV(file);
+        // CSVの読み込み
+        const result = await loadCSV(file);
+
+        // 編集用データを生成
+        const nextRows =
+            structuredClone(result.rows);
+
+        const nextFields =
+            [...result.fields];
+
+        // 分類列が存在しない場合は追加
+        ["大分類", "小分類"].forEach(field => {
+
+            if (!nextFields.includes(field)) {
+
+                nextFields.push(field);
+
+                nextRows.forEach(row => {
+                    row[field] = "";
+                });
+            }
+        });
+
+        // データの妥当性を事前確認
+        preprocess(nextRows);
+
+        // 元データを保持
+        rawRows = result.rows;
+
+        // 編集用データを保持
+        editedRows = nextRows;
+
+        // CSVの列構成を保持
+        csvFields = nextFields;
+
+        // ファイル名を保持
+        originalFileName = file.name;
+
+        // 変更状態を初期化
+        setDirty(false);
 
         // 集計・描画
         refreshDashboard();
@@ -1178,39 +1653,109 @@ async function main(file) {
 
         console.error(error);
 
-        rawRows = null;
+        // 読み込み前のデータに戻す
+        rawRows = previousState.rawRows;
+        editedRows = previousState.editedRows;
+        csvFields = previousState.csvFields;
+        originalFileName =
+            previousState.originalFileName;
 
-        document.getElementById("chart").replaceChildren();
+        setDirty(previousState.isDirty);
 
-        document.getElementById("legend").replaceChildren();
+        // 以前のCSVがある場合は再描画
+        if (editedRows !== null) {
 
-        document.getElementById("period").textContent = "";
+            refreshDashboard();
 
-        document.getElementById("month-select").replaceChildren();
+        } else {
 
-        document.getElementById("donut-legend").replaceChildren();
+            [
+                "chart",
+                "legend",
+                "period",
+                "month-select",
+                "donut-legend",
+                "expense-list",
+                "category-filter"
+            ].forEach(id => {
 
-        document.getElementById("expense-list").replaceChildren();
+                document
+                    .getElementById(id)
+                    .replaceChildren();
+            });
 
-        document.getElementById("donut-chart").style.background =
-            "#eee";
+            document.getElementById(
+                "donut-chart"
+            ).style.background = "";
 
-        document.getElementById("donut-total").textContent =
-            formatYen(0);
+            document.getElementById(
+                "donut-total"
+            ).textContent = formatYen(0);
+        }
 
-        errorElement.textContent = error.message;
+        errorElement.textContent =
+            error.message;
+
+    } finally {
+
+        isLoading = false;
+
+        fileInput.disabled = false;
+        expenseList.inert = false;
+
+        updateEditStatus();
     }
 }
 
+// CSV読み込み
 document.getElementById("csv-file")
     .addEventListener("change", async event => {
 
-        const file = event.target.files[0];
+        const input = event.target;
 
-        if (!file) return;
+        const file = input.files[0];
+
+        if (!file || isLoading) return;
+
+        // 未エクスポートの変更がある場合
+        if (isDirty) {
+
+            const confirmed = confirm(
+                "未エクスポートの変更があります。\n" +
+                "変更を破棄して別のCSVを読み込みますか？"
+            );
+
+            if (!confirmed) {
+
+                input.value = "";
+
+                return;
+            }
+        }
 
         await main(file);
     });
 
+
+// CSVエクスポート
+document.getElementById("export-button")
+    .addEventListener("click", exportCSV);
+
+
+// ページの再読み込み・終了時の警告
+window.addEventListener("beforeunload", event => {
+
+    if (!isDirty) return;
+
+    event.preventDefault();
+
+    event.returnValue = "";
+});
+
+
 // 設定画面の初期化
 setupSettings();
+
+
+// エクスポートボタン・変更状態の初期化
+updateEditStatus();

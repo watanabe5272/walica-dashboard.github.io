@@ -57,8 +57,23 @@
             </button>
         </div>
 
-        <!-- CSVファイル選択 -->
-        <input type="file" id="csv-file" accept=".csv">
+        <div class="csv-toolbar">
+
+            <input type="file" id="csv-file" accept=".csv">
+
+            <div class="csv-export-area">
+
+                <button id="export-button" class="export-button" type="button" disabled>
+                    CSVエクスポート
+                </button>
+
+                <span id="edit-status" class="edit-status" role="status" hidden>
+                    未エクスポートの変更があります
+                </span>
+
+            </div>
+
+        </div>
 
         <p id="period" class="subtitle"></p>
 
